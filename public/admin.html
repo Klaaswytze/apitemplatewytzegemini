@@ -1,0 +1,1085 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reserveringssysteem Concept - het jabikshûs</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/litepicker/dist/css/litepicker.css"/>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+        }
+        .calendar-grid {
+            display: grid;
+            grid-template-columns: repeat(7, minmax(0, 1fr));
+        }
+        .day-header {
+            font-size: 0.75rem;
+            text-align: center;
+            color: #475569;
+            font-weight: 600;
+        }
+        .calendar-day {
+            min-height: 140px; 
+            border: 1px solid #e2e8f0;
+            transition: background-color 0.2s;
+            position: relative;
+            min-width: 0;
+            overflow: hidden;
+            cursor: pointer;
+        }
+        .calendar-day.selected-day {
+            border-color: #3b82f6;
+            border-width: 2px;
+        }
+        .calendar-day:hover {
+            background-color: #f1f5f9;
+        }
+        .booking-wrapper {
+            position: absolute;
+            top: 1.75rem;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            padding: 0 4px 4px 2px;
+            overflow-y: auto;
+            box-sizing: border-box;
+        }
+        .booking-wrapper::-webkit-scrollbar { width: 5px; }
+        .booking-wrapper::-webkit-scrollbar-track { background: transparent; }
+        .booking-wrapper::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        .booking-wrapper::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        .booking {
+            font-size: 0.8rem;
+            padding: 4px 6px;
+            margin-bottom: 4px;
+            margin-right: 4px;
+            color: white;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            display: block;
+            position: relative;
+            cursor: pointer;
+            max-width: 100%; 
+        }
+        .booking-start { border-radius: 6px 0 0 6px; }
+        .booking-middle { border-radius: 0; }
+        .booking-end { border-radius: 0 6px 6px 0; }
+        .booking-single { border-radius: 6px; }
+
+        .booking-airbnb { background-color: #f97316; }
+        .booking-vrienden { background-color: #2563eb; }
+        .booking-blocked { background-color: #475569; }
+        .booking-group { background-color: #10b981; }
+        .booking-request { background-color: #a5b4fc; border: 1px dashed #4f46e5; color: #312e81; }
+        .booking-note { background-color: #fef08a; border: 1px dashed #ca8a04; color: #713f12; }
+        
+        .modal { display: none; position: fixed; z-index: 50; left: 0; top: 0; width: 100%; height: 100%; overflow: auto; background-color: rgba(0,0,0,0.5); animation: fadeIn 0.3s; }
+        .modal-content { background-color: #fefefe; margin: 10% auto; padding: 24px; border: 1px solid #888; width: 90%; max-width: 500px; border-radius: 8px; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+        #custom-tooltip { display: none; position: fixed; background-color: #1f2D37; color: white; padding: 10px 15px; border-radius: 8px; font-size: 0.85rem; z-index: 100; pointer-events: none; box-shadow: 0 4px 6px rgba(0,0,0,0.1); max-width: 250px; }
+        #custom-tooltip strong { color: #f3f4f6; font-weight: 600; }
+        #custom-tooltip small { color: #d1d5db; display: block; margin-top: 4px; }
+        .input { border: 1px solid #d1d5db; padding: 0.5rem 0.75rem; border-radius: 0.375rem; width: 100%; }
+        
+        .add-note-btn {
+            position: absolute;
+            bottom: 5px;
+            right: 5px;
+            width: 22px;
+            height: 22px;
+            background-color: #e2e8f0;
+            color: #475569;
+            border-radius: 9999px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.2s ease-in-out;
+            opacity: 0;
+            transform: scale(0.9);
+        }
+        .calendar-day:hover .add-note-btn {
+            opacity: 1;
+            transform: scale(1);
+        }
+        .add-note-btn:hover {
+            background-color: #cbd5e1;
+            transform: scale(1.1);
+        }
+        .add-note-btn svg {
+            width: 14px;
+            height: 14px;
+        }
+
+        /* Floorplan Styles */
+        #floorplan-container {
+            display: grid;
+            grid-template-columns: 1.5fr 0.5fr 1.5fr 1.5fr;
+            grid-template-rows: 1fr 1fr 0.5fr 1.5fr 1fr 1fr 2fr auto;
+            gap: 8px;
+            min-height: 500px;
+            grid-template-areas:
+                "kamer-b woonkamer badkamers prive"
+                "kamer-a woonkamer badkamers prive"
+                "kapel gang-top gang-top gang-top"
+                "kamer-c gang-main tuin tuin"
+                "horeca gang-main tuin tuin"
+                "workshop gang-main tuin tuin"
+                "workshop gang-main tuin tuin"
+                "workshop kantoor tuin tuin";
+        }
+        .floorplan-space {
+            border: 2px solid #e5e7eb;
+            border-radius: 8px;
+            padding: 0.5rem;
+            transition: all 0.2s;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            font-size: 0.85rem;
+            word-break: break-word;
+        }
+        .floorplan-room { cursor: pointer; }
+        .floorplan-room:hover { border-color: #9ca3af; }
+        .non-bookable { background-color: #f3f4f5; color: #9ca3af; cursor: default; }
+        .room-free { background-color: #f9fafb; color: #4b5563; }
+        .room-request {
+            background-image: repeating-linear-gradient(-45deg, #a5b4fc, #a5b4fc 10px, #c7d2fe 10px, #c7d2fe 20px);
+            color: #312e81;
+        }
+        
+        /* Grid Area Assignments */
+        #fp-kamer-b { grid-area: kamer-b; }
+        #fp-kamer-a { grid-area: kamer-a; }
+        #fp-gastenverblijf { grid-area: woonkamer; }
+        #fp-badkamers { grid-area: badkamers; padding: 0.5rem; }
+        #fp-prive { grid-area: prive; }
+        #fp-kapel { grid-area: kapel; }
+        #fp-kamer-c { grid-area: kamer-c; }
+        #fp-horecakeuken { grid-area: horeca; }
+        #fp-workshop { grid-area: workshop; }
+        #fp-gang-top { grid-area: gang-top; }
+        #fp-gang-main { grid-area: gang-main; }
+        #fp-kantoor { grid-area: kantoor; }
+        #fp-tuin { grid-area: tuin; border-style: dashed; }
+        
+        /* Nested grid for bathrooms */
+        .bath-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            grid-template-rows: 1fr 1fr;
+            gap: 4px;
+            width: 100%;
+            height: 100%;
+        }
+        .bath-a { grid-area: 1 / 1 / 2 / 2; }
+        .bath-b { grid-area: 1 / 2 / 2 / 3; }
+        .bath-prive { grid-area: 2 / 1 / 3 / 3; }
+        .bath-sub-item {
+            border: 2px solid #e5e7eb;
+            border-radius: 6px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.8rem;
+            font-weight: 500;
+            padding: 4px;
+            transition: all 0.2s;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div class="max-w-7xl mx-auto">
+        <header class="mb-8 pb-4 border-b border-gray-200">
+            <h1 class="text-3xl font-bold text-gray-800">Reserveringssysteem</h1>
+            <p class="text-lg text-gray-600">het jabikshûs</p>
+        </header>
+
+        <!-- Floorplan Section -->
+        <div class="bg-white p-6 rounded-lg shadow-sm mb-8">
+            <h2 class="text-xl font-semibold text-gray-700 mb-4">Bezetting op <span id="floorplan-date-display"></span></h2>
+            <div id="floorplan-container">
+                <!-- Kamers worden hier dynamisch geladen -->
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            
+            <div class="lg:col-span-2 bg-white p-6 rounded-lg shadow-sm">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-xl font-semibold text-gray-700" id="month-year"></h2>
+                    <div>
+                        <button id="prev-month" class="px-3 py-1 bg-gray-200 text-gray-700 rounded-md hover:bg-gray-300">-</button>
+                        <button id="next-month" class="px-3 py-1 bg-gray-200 text-gray-700 rounded-md hover:bg-gray-300">+</button>
+                    </div>
+                </div>
+                <div>
+                    <div class="calendar-grid mb-2">
+                        <div class="day-header">MA</div><div class="day-header">DI</div><div class="day-header">WO</div><div class="day-header">DO</div><div class="day-header">VR</div><div class="day-header">ZA</div><div class="day-header">ZO</div>
+                    </div>
+                    <div id="calendar-body" class="calendar-grid"></div>
+                </div>
+                 <div class="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-sm">
+                    <div class="flex items-center"><span class="w-4 h-4 rounded-full bg-[#f97316] mr-2"></span> Airbnb</div>
+                    <div class="flex items-center"><span class="w-4 h-4 rounded-full bg-[#2563eb] mr-2"></span> Vrienden</div>
+                    <div class="flex items-center"><span class="w-4 h-4 rounded-full bg-[#10b981] mr-2"></span> Groep</div>
+                    <div class="flex items-center"><span class="w-4 h-4 rounded-full bg-[#a5b4fc] border border-indigo-700 mr-2"></span> Aanvraag</div>
+                    <div class="flex items-center"><span class="w-4 h-4 rounded-full bg-[#475569] mr-2"></span> Geblokkeerd</div>
+                    <div class="flex items-center"><span class="w-4 h-4 rounded-full bg-[#fef08a] border border-yellow-600 mr-2"></span> Notitie</div>
+                </div>
+            </div>
+
+            <div class="space-y-8">
+                <div class="bg-white p-6 rounded-lg shadow-sm">
+                    <h3 class="text-lg font-semibold text-gray-700 mb-4 border-b pb-2">Groepsboeking Maken</h3>
+                    <form id="group-booking-form" class="space-y-4">
+                        <div><label for="group-name" class="block text-sm font-medium text-gray-700">Groepsnaam</label><input type="text" id="group-name" required class="mt-1 input"></div>
+                        <div>
+                            <label for="date-range-group" class="block text-sm font-medium text-gray-700">Periode (Aankomst t/m Vertrek)</label>
+                            <input type="text" id="date-range-group" required class="mt-1 input" placeholder="Selecteer een periode">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700">Selecteer kamers</label>
+                            <div id="group-rooms-checkboxes" class="mt-2 space-y-2"></div>
+                        </div>
+                        <div><label for="note-group" class="block text-sm font-medium text-gray-700">Opmerking (optioneel)</label><input type="text" id="note-group" class="mt-1 input"></div>
+                        <button type="submit" class="w-full bg-emerald-600 text-white font-semibold py-2 px-4 rounded-md hover:bg-emerald-700">Groepsboeking Maken</button>
+                    </form>
+                </div>
+
+                <div class="bg-white p-6 rounded-lg shadow-sm">
+                    <h3 class="text-lg font-semibold text-gray-700 mb-4 border-b pb-2">Nieuwe Aanvraag (Vrienden)</h3>
+                    <form id="request-form" class="space-y-4">
+                        <div><label for="name" class="block text-sm font-medium text-gray-700">Naam</label><input type="text" id="name" required class="mt-1 input"></div>
+                        
+                        <div>
+                            <label for="persons-request" class="block text-sm font-medium text-gray-700">Aantal Personen</label>
+                            <input type="number" id="persons-request" value="1" min="1" max="2" required class="mt-1 input">
+                        </div>
+
+                        <div>
+                            <label for="date-range-request" class="block text-sm font-medium text-gray-700">Periode (Aankomst t/m Vertrek)</label>
+                            <input type="text" id="date-range-request" required class="mt-1 input" placeholder="Selecteer een periode">
+                        </div>
+
+                        <div><label for="note-request" class="block text-sm font-medium text-gray-700">Opmerking (optioneel)</label><input type="text" id="note-request" placeholder="Bijv. aankomsttijd, vragen..." class="mt-1 input"></div>
+                        <button type="submit" class="w-full bg-blue-600 text-white font-semibold py-2 px-4 rounded-md hover:bg-blue-700">Aanvraag Indienen</button>
+                    </form>
+                </div>
+
+                <div class="bg-white p-6 rounded-lg shadow-sm">
+                    <h3 class="text-lg font-semibold text-gray-700 mb-4 border-b pb-2">Openstaande Aanvragen</h3>
+                    <div id="requests-list" class="space-y-3"><p class="text-sm text-gray-500">Geen openstaande aanvragen.</p></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal for adding a quick note -->
+    <div id="day-modal" class="modal">
+        <div class="modal-content">
+            <h3 class="text-lg font-semibold mb-4">Details voor <span id="modal-date"></span></h3>
+            <div id="modal-bookings-list" class="mb-4"></div>
+            <hr class="my-4">
+            <h4 class="text-md font-semibold mb-2">Snelle Notitie</h4>
+            <div>
+                <label for="note-modal" class="block text-sm font-medium text-gray-700">Notitie voor deze dag</label>
+                <input type="text" id="note-modal" placeholder="Typ hier uw notitie..." class="mt-1 input">
+            </div>
+            <div class="mt-4 flex justify-end gap-3">
+                <button id="close-day-modal" class="px-4 py-2 bg-gray-200 rounded-md">Annuleren</button>
+                <button id="save-note" class="px-4 py-2 bg-yellow-400 text-yellow-900 rounded-md hover:bg-yellow-500">Notitie Opslaan</button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Modal for editing a booking -->
+    <div id="booking-modal" class="modal">
+        <div class="modal-content">
+            <h3 class="text-lg font-semibold mb-4">Boeking Bewerken</h3>
+            <form id="edit-booking-form" class="space-y-4">
+                <input type="hidden" id="edit-booking-id">
+                <div>
+                    <label for="edit-name" class="block text-sm font-medium text-gray-700">Naam / Omschrijving</label>
+                    <input type="text" id="edit-name" required class="mt-1 input">
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label for="edit-start-date" class="block text-sm font-medium text-gray-700">Aankomstdatum</label>
+                        <input type="date" id="edit-start-date" required class="mt-1 input">
+                    </div>
+                    <div>
+                        <label for="edit-end-date" class="block text-sm font-medium text-gray-700">Vertrekdatum</label>
+                        <input type="date" id="edit-end-date" required class="mt-1 input">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label for="edit-type" class="block text-sm font-medium text-gray-700">Type</label>
+                        <select id="edit-type" class="mt-1 input">
+                            <option value="vrienden">Vrienden</option>
+                            <option value="airbnb">Airbnb</option>
+                            <option value="group">Groep</option>
+                            <option value="blocked">Geblokkeerd</option>
+                            <option value="note">Notitie</option>
+                            <option value="request">Aanvraag</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="edit-room" class="block text-sm font-medium text-gray-700">Kamer</label>
+                        <select id="edit-room" class="mt-1 input">
+                             <option value="">Geen specifieke kamer</option>
+                        </select>
+                    </div>
+                </div>
+                 <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label for="edit-persons" class="block text-sm font-medium text-gray-700">Aantal Personen</label>
+                        <input type="number" id="edit-persons" min="1" class="mt-1 input">
+                    </div>
+                    <div>
+                        <label for="edit-bathroom" class="block text-sm font-medium text-gray-700">Badkamer</label>
+                        <select id="edit-bathroom" class="mt-1 input">
+                            <option value="">N.v.t.</option>
+                            <option value="A">Badkamer A (Douche)</option>
+                            <option value="B">Badkamer B (Bad)</option>
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label for="edit-note" class="block text-sm font-medium text-gray-700">Opmerking</label>
+                    <input type="text" id="edit-note" class="mt-1 input">
+                </div>
+                <div class="mt-6 flex justify-between items-center">
+                    <button type="button" id="delete-booking" class="text-sm bg-red-600 text-white font-semibold py-2 px-4 rounded-md hover:bg-red-700">Verwijderen</button>
+                    <div class="flex gap-3">
+                        <button type="button" id="cancel-edit" class="px-4 py-2 bg-gray-200 rounded-md">Annuleren</button>
+                        <button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700">Wijzigingen Opslaan</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal for showing error messages -->
+    <div id="error-modal" class="modal">
+        <div class="modal-content max-w-sm">
+            <h3 class="text-lg font-semibold text-red-700 mb-4">Foutmelding</h3>
+            <p id="error-message" class="text-gray-700 mb-6"></p>
+            <div class="flex justify-end">
+                <button id="close-error-modal" class="px-4 py-2 bg-red-600 text-white rounded-md hover:bg-red-700">Sluiten</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal for showing info messages -->
+    <div id="info-modal" class="modal">
+        <div class="modal-content max-w-sm">
+            <h3 class="text-lg font-semibold text-blue-700 mb-4">Aanvraag Ontvangen</h3>
+            <p id="info-message" class="text-gray-700 mb-6"></p>
+            <div class="flex justify-end">
+                <button id="close-info-modal" class="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700">Ok</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="custom-tooltip"></div>
+    
+    <script src="https://cdn.jsdelivr.net/npm/litepicker/dist/litepicker.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            // --- DATA ---
+            const rooms = [
+                { id: 'kamer-a', name: 'Kamer A', type: 'standard', defaultBathroom: 'A' },
+                { id: 'kamer-b', name: 'Kamer B', type: 'standard', defaultBathroom: 'B' },
+                { id: 'kamer-c', name: 'Kamer C', type: 'optional' },
+                { id: 'kapel', name: 'De Kapel', type: 'optional' }
+            ];
+            let currentYear = 2025;
+            let currentMonth = 7; // August (0-indexed)
+            let selectedDateStr = new Date(2025, 7, 1).toISOString().slice(0, 10);
+            let hideTooltipTimer = null;
+
+            let bookings = [
+                { id: 1, startDate: '2025-08-10', endDate: '2025-08-13', roomId: 'kamer-a', type: 'airbnb', name: 'Fam. de Wit', note: 'iCal sync', persons: 2, bathroom: 'A' },
+                { id: 2, startDate: '2025-08-08', endDate: '2025-08-09', roomId: 'kamer-b', type: 'vrienden', name: 'Clara de Jong', note: 'Late check-in', persons: 1, bathroom: 'B' },
+                { id: 3, startDate: '2025-08-04', endDate: '2025-08-05', type: 'note', name: 'Notitie', note: 'Schilder komt langs', roomId: null, persons: null, bathroom: null },
+                { id: 4, startDate: '2025-08-18', endDate: '2025-08-20', roomId: 'kamer-a', type: 'blocked', name: 'Onderhoud', note: 'Schilderwerk', persons: null, bathroom: 'A' },
+                { id: 5, startDate: '2025-08-15', endDate: '2025-08-18', roomId: 'kamer-a', type: 'group', name: 'Yoga Retreat', note: 'Volledige groep', persons: 2, bathroom: 'A' },
+                { id: 6, startDate: '2025-08-15', endDate: '2025-08-18', roomId: 'kamer-b', type: 'group', name: 'Yoga Retreat', note: 'Volledige groep', persons: 2, bathroom: 'B' },
+                { id: 7, startDate: '2025-08-15', endDate: '2025-08-18', roomId: 'kamer-c', type: 'group', name: 'Yoga Retreat', note: 'Volledige groep', persons: 4, bathroom: null },
+                { id: 8, startDate: '2025-08-15', endDate: '2025-08-18', roomId: 'kapel', type: 'group', name: 'Yoga Retreat', note: 'Volledige groep', persons: 2, bathroom: null },
+                { id: 9, startDate: '2025-08-22', endDate: '2025-08-25', roomId: 'kamer-a', type: 'airbnb', name: 'Gasten uit Duitsland', note: '', persons: 2, bathroom: 'A' },
+                { id: 10, startDate: '2025-08-22', endDate: '2025-08-25', roomId: 'kamer-b', type: 'vrienden', name: 'Familie Visser', note: 'Komen met kinderen', persons: 2, bathroom: 'B' },
+                { id: 11, startDate: '2025-08-29', endDate: '2025-09-01', roomId: 'kamer-a', type: 'vrienden', name: 'H. Pietersen', note: '', persons: 2, bathroom: 'A' },
+                { id: 12, startDate: '2025-08-14', endDate: '2025-08-15', roomId: 'kamer-a', type: 'vrienden', name: 'Wytze', note: '', persons: 1, bathroom: 'A' },
+                { id: 13, startDate: '2025-08-20', endDate: '2025-08-22', roomId: 'kamer-a', type: 'vrienden', name: 'Jan de Boer', note: 'Heeft badkamer B nodig', persons: 1, bathroom: 'B' },
+                { id: 14, startDate: '2025-08-27', endDate: '2025-08-28', roomId: 'kamer-a', type: 'airbnb', name: 'Mevr. Jacobs', note: '', persons: 1, bathroom: 'A' },
+                { id: 15, startDate: '2025-08-27', endDate: '2025-08-28', roomId: 'kamer-b', type: 'vrienden', name: 'P. Klaassen', note: '', persons: 2, bathroom: 'B' }
+            ];
+
+            let requests = [
+                { id: 101, startDate: '2025-08-25', endDate: '2025-08-27', roomId: 'kamer-b', type: 'request', name: 'Piet de Vries', note: 'We zijn met 2 fietsen.', persons: 2, bathroom: 'B' },
+                { id: 102, startDate: '2025-08-23', endDate: '2025-08-24', roomId: 'kamer-a', type: 'request', name: 'L. Willems (Aanvraag)', note: 'Kan het toch op deze dag?', persons: 1, bathroom: 'A' },
+                { id: 103, startDate: '2025-08-20', endDate: '2025-08-22', roomId: 'kamer-b', type: 'request', name: 'Sanne de Bruin', note: '', persons: 2, bathroom: 'B' }
+            ];
+
+            // --- ELEMENT CACHE ---
+            const calendarBody = document.getElementById('calendar-body');
+            const monthYearEl = document.getElementById('month-year');
+            const requestsList = document.getElementById('requests-list');
+            const dayModal = document.getElementById('day-modal');
+            const bookingModal = document.getElementById('booking-modal');
+            const errorModal = document.getElementById('error-modal');
+            const infoModal = document.getElementById('info-modal');
+            const modalDateEl = document.getElementById('modal-date');
+            const modalBookingsList = document.getElementById('modal-bookings-list');
+            const errorMessageEl = document.getElementById('error-message');
+            const infoMessageEl = document.getElementById('info-message');
+            const tooltip = document.getElementById('custom-tooltip');
+            const floorplanContainer = document.getElementById('floorplan-container');
+            const floorplanDateDisplay = document.getElementById('floorplan-date-display');
+            
+            // --- DATE PICKER SETUP ---
+            let requestDateRange = { start: null, end: null };
+            let requestPicker = null; 
+
+            let groupDateRange = { start: null, end: null };
+            const groupPicker = new Litepicker({
+                element: document.getElementById('date-range-group'),
+                singleMode: false, autoApply: true, lang: 'nl-NL', format: 'DD-MM-YYYY',
+                tooltipText: { one: 'dag', other: 'dagen' },
+                setup: (picker) => {
+                    picker.on('selected', (date1, date2) => {
+                        if (date1 && date2) {
+                            groupDateRange.start = date1.format('YYYY-MM-DD');
+                            groupDateRange.end = date2.format('YYYY-MM-DD');
+                            updateGroupRoomAvailability(groupDateRange.start, groupDateRange.end);
+                        }
+                    });
+                    picker.on('clear:selection', () => {
+                        groupDateRange.start = null;
+                        groupDateRange.end = null;
+                        updateGroupRoomAvailability(null, null);
+                    });
+                },
+            });
+
+            // --- HELPER FUNCTIONS ---
+            function getRoomName(roomId) { return rooms.find(r => r.id === roomId)?.name || ''; }
+            
+            function formatDate(dateStr, options = { day: 'numeric', month: 'long' }) {
+                return new Date(dateStr + 'T00:00:00').toLocaleDateString('nl-NL', options);
+            }
+            
+            function renderAll() {
+                renderCalendar();
+                renderFloorplan(selectedDateStr);
+                renderRequests();
+            }
+
+            function checkOverlap(eventToCheck, eventList) {
+                if (!eventToCheck.startDate || !eventToCheck.endDate || !eventToCheck.roomId) return false;
+                const checkStart = new Date(eventToCheck.startDate);
+                const checkEnd = new Date(eventToCheck.endDate);
+
+                return eventList.some(event => {
+                    if (event.id == eventToCheck.id) return false; // Don't check against itself
+                    if (!event.roomId || event.roomId !== eventToCheck.roomId) {
+                        return false;
+                    }
+                    const eventStart = new Date(event.startDate);
+                    const eventEnd = new Date(event.endDate);
+                    return checkStart < eventEnd && checkEnd > eventStart;
+                });
+            }
+
+            function checkBathroomConflict(eventToCheck, eventList) {
+                if (!eventToCheck.startDate || !eventToCheck.endDate || !eventToCheck.bathroom) return false;
+                const checkStart = new Date(eventToCheck.startDate);
+                const checkEnd = new Date(eventToCheck.endDate);
+
+                return eventList.some(event => {
+                    if (event.id == eventToCheck.id) return false; // Don't check against itself
+                    if (!event.bathroom || event.bathroom !== eventToCheck.bathroom) {
+                        return false;
+                    }
+                    const eventStart = new Date(event.startDate);
+                    const eventEnd = new Date(event.endDate);
+                    return checkStart < eventEnd && checkEnd > eventStart;
+                });
+            }
+
+            function getConflictReason(request) {
+                if (checkOverlap(request, bookings)) {
+                    return `Kamer al bezet.`;
+                }
+                if (checkBathroomConflict(request, bookings)) {
+                    return `Badkamer al bezet.`;
+                }
+                return null;
+            }
+
+
+            // --- RENDER FUNCTIONS ---
+            function renderFloorplan(dateStr) {
+                floorplanDateDisplay.textContent = formatDate(dateStr, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+                floorplanContainer.innerHTML = '';
+                const allEvents = [...bookings, ...requests];
+                
+                rooms.forEach(room => {
+                    const roomEl = document.createElement('div');
+                    roomEl.className = 'floorplan-space floorplan-room';
+                    roomEl.id = `fp-${room.id}`;
+                    
+                    const eventOnDayForRoom = allEvents.find(e => e.roomId === room.id && dateStr >= e.startDate && dateStr < e.endDate);
+
+                    if (eventOnDayForRoom) {
+                        roomEl.classList.add(`booking-${eventOnDayForRoom.type}`);
+                        const personsText = eventOnDayForRoom.persons ? ` (${eventOnDayForRoom.persons}p)` : '';
+                        roomEl.innerHTML = `<div class="font-bold">${room.name}</div><div class="text-sm mt-1">${eventOnDayForRoom.name}${personsText}</div>`;
+                        roomEl.addEventListener('click', () => openBookingModal(eventOnDayForRoom));
+                    } else {
+                        roomEl.classList.add('room-free');
+                        roomEl.innerHTML = `<div class="font-bold">${room.name}</div><div class="text-sm mt-1">Vrij</div>`;
+                         roomEl.addEventListener('click', () => {
+                            const nextDay = new Date(dateStr);
+                            nextDay.setDate(nextDay.getDate() + 2);
+                            if (requestPicker) {
+                                requestPicker.setDateRange(dateStr, nextDay.toISOString().slice(0,10));
+                            }
+                            document.getElementById('request-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
+                         });
+                    }
+                    floorplanContainer.appendChild(roomEl);
+                });
+
+                const nonBookableSpaces = [
+                    { id: 'fp-gastenverblijf', name: 'Woonkamer<br>Gasten' }, { id: 'fp-prive', name: 'Privé' },
+                    { id: 'fp-horecakeuken', name: 'Horecakeuken' }, { id: 'fp-workshop', name: 'Workshopruimte' },
+                    { id: 'fp-gang-top', name: 'Gang' }, { id: 'fp-gang-main', name: '' },
+                    { id: 'fp-kantoor', name: 'Kantoor' }, { id: 'fp-tuin', name: 'Tuin' }, { id: 'fp-badkamers', name: '' },
+                ];
+                nonBookableSpaces.forEach(space => {
+                    const spaceEl = document.createElement('div');
+                    spaceEl.className = 'floorplan-space non-bookable';
+                    spaceEl.id = space.id;
+                    if(space.name) spaceEl.innerHTML = `<div class="font-semibold">${space.name}</div>`;
+                    if (space.name === 'Tuin') spaceEl.style.borderStyle = 'dashed';
+                    if (space.id === 'fp-badkamers') {
+                        spaceEl.innerHTML = `<div class="bath-container"><div id="bath-a-container" class="bath-sub-item bath-a">Badk. A</div><div id="bath-b-container" class="bath-sub-item bath-b">Badk. B</div><div class="bath-sub-item bath-prive">Badkamer Privé</div></div>`;
+                    }
+                    floorplanContainer.appendChild(spaceEl);
+                });
+
+                const bathA = document.getElementById('bath-a-container');
+                const bathB = document.getElementById('bath-b-container');
+                const bookingForBathA = allEvents.find(e => e.bathroom === 'A' && dateStr >= e.startDate && dateStr < e.endDate);
+                const bookingForBathB = allEvents.find(e => e.bathroom === 'B' && dateStr >= e.startDate && dateStr < e.endDate);
+
+                [bathA, bathB].forEach(b => { b.className = 'bath-sub-item non-bookable'; b.style.backgroundColor = ''; b.classList.remove('text-white'); });
+                
+                if (bookingForBathA) {
+                    bathA.innerHTML = `<div class="font-semibold text-xs">Badk. A</div><div class="text-xs mt-1 truncate">${bookingForBathA.name}</div>`;
+                    const bgColor = getComputedStyle(document.querySelector(`.booking-${bookingForBathA.type}`)).backgroundColor;
+                    if (bgColor) bathA.style.backgroundColor = bgColor;
+                    bathA.classList.add('text-white');
+                } else { bathA.innerHTML = 'Badk. A'; }
+                
+                if (bookingForBathB) {
+                    bathB.innerHTML = `<div class="font-semibold text-xs">Badk. B</div><div class="text-xs mt-1 truncate">${bookingForBathB.name}</div>`;
+                    const bgColor = getComputedStyle(document.querySelector(`.booking-${bookingForBathB.type}`)).backgroundColor;
+                    if (bgColor) bathB.style.backgroundColor = bgColor;
+                    bathB.classList.add('text-white');
+                } else { bathB.innerHTML = 'Badk. B'; }
+            }
+
+            function renderCalendar() {
+                calendarBody.innerHTML = '';
+                const date = new Date(currentYear, currentMonth, 1);
+                monthYearEl.textContent = date.toLocaleString('nl-NL', { month: 'long', year: 'numeric' });
+                const firstDayOfMonth = (date.getDay() + 6) % 7;
+                const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
+
+                for (let i = 0; i < firstDayOfMonth; i++) { calendarBody.innerHTML += '<div class="calendar-day bg-gray-50 !cursor-default"></div>'; }
+
+                for (let day = 1; day <= daysInMonth; day++) {
+                    const dayEl = document.createElement('div');
+                    const fullDate = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                    dayEl.className = `calendar-day p-1 ${fullDate === selectedDateStr ? 'selected-day' : ''}`;
+                    dayEl.dataset.date = fullDate;
+                    
+                    dayEl.innerHTML = `<span class="text-sm font-medium text-gray-600 ml-1">${day}</span><div class="booking-wrapper"></div>`;
+                    
+                    const addNoteBtn = document.createElement('div');
+                    addNoteBtn.className = 'add-note-btn';
+                    addNoteBtn.title = 'Snelle notitie toevoegen';
+                    addNoteBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M8 4a.5.5 0 0 1 .5.5v3h3a.5.5 0 0 1 0 1h-3v3a.5.5 0 0 1-1 0v-3h-3a.5.5 0 0 1 0-1h3v-3A.5.5 0 0 1 8 4z"/></svg>`;
+                    addNoteBtn.addEventListener('click', (e) => {
+                        e.stopPropagation(); 
+                        selectedDateStr = fullDate;
+                        openDayModal(fullDate);
+                    });
+                    dayEl.appendChild(addNoteBtn);
+
+                    dayEl.addEventListener('click', () => {
+                        selectedDateStr = fullDate;
+                        renderFloorplan(fullDate);
+                        renderCalendar();
+                    });
+
+                    calendarBody.appendChild(dayEl);
+                }
+
+                const allEvents = [...bookings, ...requests];
+                allEvents.forEach(event => {
+                    const startDate = new Date(event.startDate + 'T00:00:00');
+                    const endDate = new Date(event.endDate + 'T00:00:00');
+                    
+                    for (let d = new Date(startDate); d < endDate; d.setDate(d.getDate() + 1)) {
+                        if (d.getFullYear() !== currentYear || d.getMonth() !== currentMonth) continue;
+                        
+                        const dayEl = calendarBody.children[firstDayOfMonth + d.getDate() - 1];
+                        if (!dayEl) continue;
+
+                        const wrapper = dayEl.querySelector('.booking-wrapper');
+                        if (!wrapper) continue;
+                        
+                        let bookingEl = wrapper.querySelector(`[data-id='evt-${event.id}']`);
+                        if (!bookingEl) {
+                           bookingEl = document.createElement('div');
+                           bookingEl.dataset.id = `evt-${event.id}`;
+                           wrapper.appendChild(bookingEl);
+                        }
+                        
+                        const isSingleDay = (endDate.getTime() - startDate.getTime()) / (1000 * 3600 * 24) <= 1;
+                        let classes = ['booking', `booking-${event.type}`];
+                        if (isSingleDay) classes.push('booking-single');
+                        else if (d.getTime() === startDate.getTime()) classes.push('booking-start');
+                        else if (d.getTime() === new Date(endDate).setDate(endDate.getDate()-1)) classes.push('booking-end');
+                        else classes.push('booking-middle');
+                        
+                        bookingEl.className = classes.join(' ');
+                        
+                        let textContent = event.name;
+                        if (event.roomId) textContent += ` (${getRoomName(event.roomId).replace('Kamer ', '').replace(' (Studio)','S').replace('De ','')})`;
+                        if (event.persons) textContent += ` ${event.persons}p`;
+                        bookingEl.textContent = textContent;
+                        
+                        bookingEl.addEventListener('click', (e) => { e.stopPropagation(); openBookingModal(event); });
+                        bookingEl.addEventListener('mouseenter', (e) => showTooltip(e, event));
+                        bookingEl.addEventListener('mouseleave', hideTooltip);
+                        bookingEl.addEventListener('mousemove', moveTooltip);
+                    }
+                });
+            }
+
+            function showTooltip(e, event) {
+                if (hideTooltipTimer) { clearTimeout(hideTooltipTimer); hideTooltipTimer = null; }
+                let typeText = event.type.charAt(0).toUpperCase() + event.type.slice(1);
+                let dateText = `Aankomst: ${formatDate(event.startDate)}<br>Vertrek: ${formatDate(event.endDate)}`;
+                
+                tooltip.innerHTML = `
+                    <strong>${event.name}</strong> (${typeText})<br>
+                    ${getRoomName(event.roomId) ? `Kamer: ${getRoomName(event.roomId)}<br>` : ''}
+                    ${event.persons ? `Personen: ${event.persons}<br>` : ''}
+                    ${event.bathroom ? `Badkamer: ${event.bathroom}<br>` : ''}
+                    ${dateText}
+                    ${event.note ? `<hr class="my-1 border-gray-500"><small><i>"${event.note}"</i></small>` : ''}
+                `;
+                tooltip.style.display = 'block';
+                moveTooltip(e);
+            }
+
+            function hideTooltip() { hideTooltipTimer = setTimeout(() => { tooltip.style.display = 'none'; }, 50); }
+            function moveTooltip(e) { tooltip.style.left = `${e.clientX + 15}px`; tooltip.style.top = `${e.clientY + 15}px`; }
+
+            function renderRequests() {
+                requestsList.innerHTML = '';
+                if (requests.length === 0) {
+                    requestsList.innerHTML = '<p class="text-sm text-gray-500">Geen openstaande aanvragen.</p>';
+                    return;
+                }
+                requests.forEach(req => {
+                    const reqEl = document.createElement('div');
+                    const conflictReason = getConflictReason(req);
+                    const hasConflict = !!conflictReason;
+
+                    reqEl.className = `p-3 border rounded-md ${hasConflict ? 'bg-red-100 border-red-300' : 'bg-blue-50'}`;
+                    
+                    const conflictHTML = hasConflict ? `<p class="text-sm font-bold text-red-700 mt-1">Conflict: ${conflictReason}</p>` : '';
+                    const noteHTML = req.note ? `<p class="text-sm text-gray-500 mt-1 italic">"${req.note}"</p>` : '';
+
+                    reqEl.innerHTML = `
+                        <p class="font-semibold text-gray-800">${req.name}</p>
+                        <p class="text-sm text-gray-600">Kamer: <strong>${getRoomName(req.roomId)}</strong> | ${formatDate(req.startDate)} - ${formatDate(req.endDate)}</p>
+                        ${noteHTML}
+                        ${conflictHTML}
+                        <div class="mt-2 flex gap-2">
+                            <button data-id="${req.id}" class="approve-btn flex-1 text-sm bg-green-500 text-white py-1 px-2 rounded-md hover:bg-green-600 ${hasConflict ? 'opacity-50 cursor-not-allowed' : ''}" ${hasConflict ? 'disabled' : ''}>Goedkeuren</button>
+                            <button data-id="${req.id}" class="decline-btn flex-1 text-sm bg-red-500 text-white py-1 px-2 rounded-md hover:bg-red-600">Afwijzen</button>
+                            <button data-id="${req.id}" class="edit-request-btn flex-1 text-sm bg-gray-500 text-white py-1 px-2 rounded-md hover:bg-gray-600">Bewerken</button>
+                        </div>`;
+                    
+                    requestsList.appendChild(reqEl);
+                });
+            }
+            
+            // --- MODAL FUNCTIONS ---
+            function openDayModal(dateStr) {
+                modalDateEl.textContent = formatDate(dateStr, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+                modalBookingsList.innerHTML = '';
+                const eventsOnDay = [...bookings, ...requests].filter(e => dateStr >= e.startDate && dateStr < e.endDate);
+                if (eventsOnDay.length > 0) {
+                    eventsOnDay.forEach(e => {
+                        modalBookingsList.innerHTML += `<div class="p-2 rounded-md bg-gray-100 mb-2"><strong>${e.name} (${getRoomName(e.roomId) || 'Algemeen'})</strong><br><small>${e.note || 'Geen notitie'}</small></div>`;
+                    });
+                } else {
+                    modalBookingsList.innerHTML = '<p class="text-sm text-gray-500">Geen boekingen of aanvragen op deze dag.</p>';
+                }
+                document.getElementById('note-modal').value = '';
+                dayModal.style.display = 'block';
+            }
+
+            function openBookingModal(event) {
+                const form = document.getElementById('edit-booking-form');
+                form['edit-booking-id'].value = event.id;
+                form['edit-type'].value = event.type;
+                form['edit-name'].value = event.name;
+                form['edit-start-date'].value = event.startDate;
+                form['edit-end-date'].value = event.endDate;
+                form['edit-room'].value = event.roomId || '';
+                form['edit-persons'].value = event.persons || '';
+                form['edit-note'].value = event.note || '';
+                form['edit-bathroom'].value = event.bathroom || '';
+                bookingModal.style.display = 'block';
+            }
+
+            function closeDayModal() { dayModal.style.display = 'none'; }
+            function closeBookingModal() { bookingModal.style.display = 'none'; }
+            function closeErrorModal() { errorModal.style.display = 'none'; }
+            function closeInfoModal() { infoModal.style.display = 'none'; }
+
+            function showErrorModal(message) {
+                errorMessageEl.textContent = message;
+                errorModal.style.display = 'block';
+            }
+            
+            function showInfoModal(message) {
+                infoMessageEl.textContent = message;
+                infoModal.style.display = 'block';
+            }
+
+            // --- DATA MANIPULATION FUNCTIONS ---
+            function saveBookingChanges(e) {
+                e.preventDefault();
+                const form = e.target;
+                const id = form['edit-booking-id'].value;
+                
+                const proposedUpdate = {
+                    id: id,
+                    startDate: form['edit-start-date'].value,
+                    endDate: form['edit-end-date'].value,
+                    roomId: form['edit-room'].value,
+                    bathroom: form['edit-bathroom'].value || null
+                };
+                
+                const otherBookings = bookings.filter(b => b.id != id);
+                if (checkOverlap(proposedUpdate, otherBookings)) {
+                    showErrorModal('De wijziging overlapt met een andere boeking in dezelfde kamer.');
+                    return;
+                }
+                if (checkBathroomConflict(proposedUpdate, otherBookings)) {
+                    showErrorModal('De wijziging veroorzaakt een dubbele boeking voor de badkamer.');
+                    return;
+                }
+
+                let eventToUpdate;
+                let isRequest = false;
+                
+                eventToUpdate = bookings.find(b => b.id == id);
+                if (!eventToUpdate) {
+                    eventToUpdate = requests.find(r => r.id == id);
+                    isRequest = true;
+                }
+                
+                if (!eventToUpdate) return;
+
+                const wasRequest = isRequest;
+                const newType = form['edit-type'].value;
+                const isNowBooking = newType !== 'request';
+
+                eventToUpdate.name = form['edit-name'].value;
+                eventToUpdate.type = newType;
+                eventToUpdate.startDate = proposedUpdate.startDate;
+                eventToUpdate.endDate = proposedUpdate.endDate;
+                eventToUpdate.roomId = proposedUpdate.roomId;
+                eventToUpdate.persons = form['edit-persons'].value ? parseInt(form['edit-persons'].value) : null;
+                eventToUpdate.note = form['edit-note'].value;
+                eventToUpdate.bathroom = proposedUpdate.bathroom;
+                
+                if (wasRequest && isNowBooking) {
+                    if (getConflictReason(eventToUpdate)) {
+                         showErrorModal('Deze aanvraag kan niet worden goedgekeurd vanwege een conflict.');
+                         eventToUpdate.type = 'request'; // Revert type change
+                         return;
+                    }
+                    requests = requests.filter(r => r.id != id);
+                    bookings.push(eventToUpdate);
+                }
+                if (!wasRequest && newType === 'request') {
+                    bookings = bookings.filter(b => b.id != id);
+                    requests.push(eventToUpdate);
+                }
+
+                renderAll();
+                closeBookingModal();
+            }
+
+            function deleteBooking() {
+                const id = document.getElementById('edit-booking-id').value;
+                bookings = bookings.filter(b => b.id != id);
+                requests = requests.filter(r => r.id != id);
+                renderAll();
+                closeBookingModal();
+            }
+
+            function populateFormElements() {
+                const editRoomSelect = document.getElementById('edit-room');
+                editRoomSelect.innerHTML = '<option value="">Geen specifieke kamer</option>';
+                rooms.forEach(room => editRoomSelect.add(new Option(room.name, room.id)));
+
+                const groupRoomsCheckboxes = document.getElementById('group-rooms-checkboxes');
+                groupRoomsCheckboxes.innerHTML = '';
+                rooms.forEach(room => {
+                    groupRoomsCheckboxes.innerHTML += `<div class="flex items-center"><input id="room-check-${room.id}" name="group-rooms" type="checkbox" value="${room.id}" class="h-4 w-4 text-emerald-600 border-gray-300 rounded focus:ring-emerald-500"><label for="room-check-${room.id}" class="ml-3 block text-sm text-gray-900">${room.name}</label></div>`;
+                });
+            }
+            
+            function approveRequest(id) {
+                const requestIndex = requests.findIndex(r => r.id == id);
+                if (requestIndex === -1) return;
+                const request = requests[requestIndex];
+                const conflictReason = getConflictReason(request);
+                if (conflictReason) {
+                    showErrorModal(`Deze aanvraag kan niet worden goedgekeurd: ${conflictReason}`);
+                    return;
+                }
+                bookings.push({ ...request, type: 'vrienden' });
+                requests.splice(requestIndex, 1);
+                renderAll();
+            }
+
+            function declineRequest(id) {
+                requests = requests.filter(r => r.id != id);
+                renderAll();
+            }
+
+            function updateGroupRoomAvailability(startDate, endDate) {
+                if (!startDate || !endDate) {
+                    rooms.forEach(room => {
+                        const checkbox = document.getElementById(`room-check-${room.id}`);
+                        const label = document.querySelector(`label[for="room-check-${room.id}"]`);
+                        if (checkbox) {
+                            checkbox.disabled = false;
+                            checkbox.checked = false;
+                            label.classList.remove('text-gray-400', 'cursor-not-allowed');
+                        }
+                    });
+                    return;
+                }
+
+                rooms.forEach(room => {
+                    const checkbox = document.getElementById(`room-check-${room.id}`);
+                    const label = document.querySelector(`label[for="room-check-${room.id}"]`);
+                    if (checkbox) {
+                        const bookingToCheck = { startDate, endDate, roomId: room.id };
+                        const isBooked = checkOverlap(bookingToCheck, bookings);
+
+                        checkbox.disabled = isBooked;
+                        checkbox.checked = false;
+                        if (isBooked) {
+                            label.classList.add('text-gray-400', 'cursor-not-allowed');
+                        } else {
+                            label.classList.remove('text-gray-400', 'cursor-not-allowed');
+                        }
+                    }
+                });
+            }
+
+            function initializeRequestPicker() {
+                if (requestPicker) {
+                    requestPicker.destroy();
+                }
+
+                const lockedDays = [];
+                const dateCheck = new Date();
+                dateCheck.setHours(0,0,0,0);
+                const lastDay = new Date(dateCheck.getFullYear() + 1, dateCheck.getMonth(), dateCheck.getDate());
+
+                while (dateCheck <= lastDay) {
+                    const dateStr = dateCheck.toISOString().slice(0, 10);
+                    const isDayFull = rooms.every(room => {
+                        return bookings.some(b => b.roomId === room.id && dateStr >= b.startDate && dateStr < b.endDate);
+                    });
+                    if (isDayFull) {
+                        lockedDays.push(new Date(dateCheck));
+                    }
+                    dateCheck.setDate(dateCheck.getDate() + 1);
+                }
+                
+                requestPicker = new Litepicker({
+                    element: document.getElementById('date-range-request'),
+                    singleMode: false, autoApply: true, lang: 'nl-NL', format: 'DD-MM-YYYY',
+                    lockDays: lockedDays,
+                    minDate: new Date(),
+                    tooltipText: { one: 'dag', other: 'dagen' },
+                    setup: (picker) => {
+                        picker.on('selected', (date1, date2) => {
+                            requestDateRange.start = date1.format('YYYY-MM-DD');
+                            requestDateRange.end = date2.format('YYYY-MM-DD');
+                        });
+                    },
+                });
+            }
+            
+            // --- EVENT LISTENERS ---
+            document.getElementById('prev-month').addEventListener('click', () => { currentMonth--; if (currentMonth < 0) { currentMonth = 11; currentYear--; } renderAll(); });
+            document.getElementById('next-month').addEventListener('click', () => { currentMonth++; if (currentMonth > 11) { currentMonth = 0; currentYear++; } renderAll(); });
+            
+            document.getElementById('request-form').addEventListener('submit', (e) => {
+                e.preventDefault();
+                const form = e.target;
+                if (!requestDateRange.start || !requestDateRange.end) {
+                    showErrorModal("Selecteer alstublieft een periode.");
+                    return;
+                }
+
+                const standardRooms = rooms.filter(r => r.type === 'standard').map(r => r.id);
+                const optionalRooms = rooms.filter(r => r.type === 'optional').map(r => r.id);
+                let assignedRoomId = null;
+                let isOptional = false;
+
+                // First, check standard rooms
+                for (const roomId of standardRooms) {
+                    const bookingToCheck = { startDate: requestDateRange.start, endDate: requestDateRange.end, roomId };
+                    if (!checkOverlap(bookingToCheck, bookings)) {
+                        assignedRoomId = roomId;
+                        break;
+                    }
+                }
+
+                // If no standard room, check optional rooms
+                if (!assignedRoomId) {
+                    for (const roomId of optionalRooms) {
+                        const bookingToCheck = { startDate: requestDateRange.start, endDate: requestDateRange.end, roomId };
+                        if (!checkOverlap(bookingToCheck, bookings)) {
+                            assignedRoomId = roomId;
+                            isOptional = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (!assignedRoomId) {
+                    showErrorModal("Helaas zijn alle kamers bezet in de geselecteerde periode.");
+                    return;
+                }
+                
+                const room = rooms.find(r => r.id === assignedRoomId);
+                requests.push({ id: Date.now(), name: form.name.value, startDate: requestDateRange.start, endDate: requestDateRange.end, roomId: assignedRoomId, type: 'request', persons: parseInt(form['persons-request'].value), note: form['note-request'].value, bathroom: room?.defaultBathroom || null });
+                renderAll();
+                form.reset();
+                requestPicker.clearSelection();
+
+                if (isOptional) {
+                    showInfoModal("De standaardkamers zijn bezet in deze periode. Uw aanvraag is ontvangen en wordt beoordeeld voor een alternatieve kamer. U ontvangt spoedig bericht.");
+                } else {
+                    showInfoModal("Bedankt voor uw aanvraag! U ontvangt een bevestiging zodra deze is goedgekeurd.");
+                }
+            });
+
+            document.getElementById('group-booking-form').addEventListener('submit', (e) => {
+                e.preventDefault();
+                const form = e.target;
+                if (!groupDateRange.start || !groupDateRange.end) {
+                    showErrorModal("Selecteer alstublieft een periode voor de groepsboeking.");
+                    return;
+                }
+                const startDate = groupDateRange.start;
+                const endDate = groupDateRange.end;
+                const selectedRooms = Array.from(form.querySelectorAll('input[name="group-rooms"]:checked')).map(cb => cb.value);
+
+                if (selectedRooms.length === 0) {
+                    showErrorModal("Selecteer tenminste één kamer voor de groepsboeking.");
+                    return;
+                }
+
+                selectedRooms.forEach(roomId => {
+                    const room = rooms.find(r => r.id === roomId);
+                    bookings.push({ id: Date.now() + Math.random(), name: form['group-name'].value, type: 'group', startDate: startDate, endDate: endDate, roomId, note: form['note-group'].value, bathroom: room?.defaultBathroom || null });
+                });
+                renderAll();
+                form.reset();
+                groupPicker.clearSelection();
+                updateGroupRoomAvailability(null, null); // Reset checkboxes
+            });
+
+            requestsList.addEventListener('click', (e) => {
+                const button = e.target.closest('button');
+                if (!button) return;
+
+                const id = button.dataset.id;
+                const request = requests.find(r => r.id == id) || bookings.find(b => b.id == id);
+
+                if (button.classList.contains('approve-btn')) {
+                    approveRequest(id);
+                } else if (button.classList.contains('decline-btn')) {
+                    declineRequest(id);
+                } else if (button.classList.contains('edit-request-btn')) {
+                    if (request) openBookingModal(request);
+                }
+            });
+
+            document.getElementById('edit-booking-form').addEventListener('submit', saveBookingChanges);
+            document.getElementById('delete-booking').addEventListener('click', deleteBooking);
+            document.getElementById('cancel-edit').addEventListener('click', closeBookingModal);
+            document.getElementById('close-day-modal').addEventListener('click', closeDayModal);
+            document.getElementById('close-error-modal').addEventListener('click', closeErrorModal);
+            document.getElementById('close-info-modal').addEventListener('click', closeInfoModal);
+            
+            document.getElementById('save-note').addEventListener('click', () => {
+                const noteText = document.getElementById('note-modal').value;
+                if (selectedDateStr && noteText) {
+                    const nextDay = new Date(selectedDateStr);
+                    nextDay.setDate(nextDay.getDate() + 1);
+                    bookings.push({ id: Date.now(), type: 'note', name: 'Notitie', startDate: selectedDateStr, endDate: nextDay.toISOString().slice(0,10), note: noteText, roomId: null, persons: null, bathroom: null });
+                    renderAll();
+                    closeDayModal();
+                }
+            });
+            window.addEventListener('click', (e) => { 
+                if (e.target === dayModal) closeDayModal();
+                if (e.target === bookingModal) closeBookingModal();
+                if (e.target === errorModal) closeErrorModal();
+                if (e.target === infoModal) closeInfoModal();
+            });
+
+            // --- INITIAL RENDER ---
+            populateFormElements();
+            initializeRequestPicker();
+            renderAll();
+        });
+    </script>
+</body>
+</html>
